@@ -2,6 +2,7 @@ require('dotenv').config();
 const express  = require('express');
 const cors     = require('cors');
 const path     = require('path');
+const https    = require('https');
 const connectDB = require('./config/db');
 
 // Connect to MongoDB
@@ -26,6 +27,11 @@ app.use('/uploads', express.static(path.join(__dirname, '../frontend/uploads')))
 app.use('/assets/uploads', express.static(path.join(__dirname, '../frontend/assets/uploads')));
 
 // ─── API Routes ───────────────────────────────────────────────
+// Fast lightweight ping route for Render keep-alive / frontend wakeup
+app.get('/api/ping', (req, res) => {
+  res.status(200).json({ success: true, message: 'pong', timestamp: new Date() });
+});
+
 app.use('/api/auth',         require('./routes/auth'));
 app.use('/api/registration', require('./routes/registration'));
 app.use('/api/review',       require('./routes/review'));
@@ -53,6 +59,20 @@ app.use((err, req, res, next) => {
   res.status(500).json({ success: false, message: 'Internal Server Error.' });
 });
 
+// ─── Self-Ping (Render Keep-Alive) ────────────────────────────
+function startSelfPing() {
+  const pingUrl = 'https://preschool-u3e0.onrender.com/api/ping';
+  console.log(`📡 Self-ping active: Keeping Render server awake at ${pingUrl}`);
+  
+  setInterval(() => {
+    https.get(pingUrl, (res) => {
+      console.log(`📡 Self-ping response status: ${res.statusCode}`);
+    }).on('error', (err) => {
+      console.error('❌ Self-ping failed:', err.message);
+    });
+  }, 10 * 60 * 1000); // Ping every 10 minutes
+}
+
 // ─── Start Server ─────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
@@ -64,5 +84,12 @@ app.listen(PORT, () => {
     console.warn('⚠️ WARNING: EMAIL_USER or EMAIL_PASS is not defined in environment variables!');
   } else {
     console.log('📧 Email service is configured and ready.');
+  }
+
+  // Start self-pinging to prevent Render free tier spin-down when on Render/Production
+  if (process.env.RENDER || process.env.NODE_ENV === 'production') {
+    startSelfPing();
+  } else {
+    console.log('📡 Self-ping inactive: Not running in production or Render environment.');
   }
 });

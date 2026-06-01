@@ -4,7 +4,7 @@
 // 2. Local dev via backend (port 5000): relative /api works fine
 // 3. Local dev via Live Server (port 5500 etc): point to localhost:5000
 
-const RENDER_API = 'https://preschool-k8ak.onrender.com/api';
+const RENDER_API = 'https://preschool-u3e0.onrender.com/api';
 
 let API_BASE;
 const { hostname, port } = window.location;
@@ -16,6 +16,19 @@ if (hostname === 'localhost' || hostname === '127.0.0.1') {
   // Production / cPanel: always use Render backend
   API_BASE = RENDER_API;
 }
+
+// Ping the backend on load to wake it up if it's asleep (Render free tier spin-down)
+async function wakeUpBackend() {
+  try {
+    const start = Date.now();
+    const r = await fetch(`${API_BASE}/ping`);
+    const data = await r.json();
+    console.log(`⚡ Backend auto-wake successful (${Date.now() - start}ms):`, data);
+  } catch (err) {
+    console.warn('⚠️ Backend auto-wake ping failed:', err);
+  }
+}
+wakeUpBackend();
 
 /* ── Registration ─────────────────────────────── */
 async function submitRegistration(data) {
