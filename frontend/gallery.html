@@ -376,7 +376,7 @@
       <div class="floating-icon delay-1" style="top: 12%; left: 8%;">🌟</div>
       <div class="max-w-7xl mx-auto px-6">
         <h2 class="font-headline text-4xl font-bold mb-8 text-center text-blue-700">Events</h2>
-        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+        <div id="events-gallery-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
           <div class="rounded-xl overflow-hidden group shadow-md h-48 md:h-64">
             <img src="assets/IMG_2161.JPG"
               class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 block cursor-pointer"
@@ -427,34 +427,6 @@
               class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 block cursor-pointer"
               onclick="openGalleryModal(this.src)" alt="Annual Prize Distribution Ceremony">
           </div>
-        </div>
-      </div>
-    </section>
-    <!-- Instagram Feed (Dynamic) -->
-    <section id="instagram" class="hidden py-16 px-6 bg-gradient-to-br from-pink-50 via-purple-50 to-amber-50 relative overflow-hidden mb-12">
-      <div class="max-w-7xl mx-auto">
-        <div class="text-center mb-10">
-          <div class="inline-flex items-center gap-2 bg-gradient-to-r from-yellow-400 via-pink-500 to-purple-600 text-white px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm mb-3">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-4 h-4" fill="currentColor" aria-hidden="true">
-              <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5zm8.9 1.35a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/>
-            </svg>
-            <span>Instagram</span>
-            <span id="instagram-handle" class="hidden opacity-90 font-semibold lowercase tracking-normal"></span>
-          </div>
-          <h2 id="instagram-title" class="font-headline text-4xl font-bold mb-2 text-stone-800">Follow Us on Instagram</h2>
-          <p id="instagram-subtitle" class="text-on-surface-variant max-w-2xl mx-auto">Catch daily smiles, classroom activities, and joyful celebrations straight from our Instagram!</p>
-        </div>
-        <div id="instagram-grid" class="hidden grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6"></div>
-        <div id="instagram-embeds" class="hidden mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
-        <div id="instagram-profile-embed" class="hidden mt-6"></div>
-        <div class="mt-10 text-center">
-          <a id="instagram-follow-btn" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer"
-            class="hidden bg-gradient-to-r from-yellow-500 via-pink-500 to-purple-600 text-white px-8 py-3.5 rounded-full font-bold text-base hover:scale-105 transition-transform shadow-lg inline-flex items-center gap-3">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor" aria-hidden="true">
-              <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5zm8.9 1.35a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/>
-            </svg>
-            <span>Follow Us on Instagram</span>
-          </a>
         </div>
       </div>
     </section>

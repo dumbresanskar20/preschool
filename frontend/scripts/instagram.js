@@ -1,7 +1,8 @@
 /**
- * Rainbow Preschool – Public Instagram Feed Loader
- * Safely renders synced Instagram posts (API / Feed URL) or profile/post embeds
- * configured via the Admin Panel (/admin → Instagram).
+ * Rainbow Preschool – Instagram-to-Gallery Loader
+ * Injects synced Instagram post images directly into the existing Gallery section
+ * (Home page #gallery-grid and Gallery page #events-gallery-grid) — no separate section.
+ * Also activates the footer Instagram icon link when a profile URL is configured.
  */
 (function () {
   'use strict';
@@ -38,24 +39,6 @@
     return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  function loadInstagramEmbedScript() {
-    if (window.instgrm && window.instgrm.Embeds) {
-      window.instgrm.Embeds.process();
-      return;
-    }
-    if (document.getElementById('instagram-embed-script')) return;
-    const script = document.createElement('script');
-    script.id = 'instagram-embed-script';
-    script.src = 'https://www.instagram.com/embed.js';
-    script.async = true;
-    script.onload = () => {
-      if (window.instgrm && window.instgrm.Embeds) {
-        window.instgrm.Embeds.process();
-      }
-    };
-    document.body.appendChild(script);
-  }
-
   function updateFooterInstagramLink(profileUrl) {
     const safeUrl = safeHttpUrl(profileUrl);
     if (!safeUrl) return;
@@ -74,7 +57,7 @@
     modal.className = 'fixed inset-0 z-[110] bg-black/85 hidden flex items-center justify-center p-4 backdrop-blur-sm';
     modal.innerHTML = `
       <div class="relative bg-white rounded-3xl shadow-2xl max-w-4xl w-full overflow-hidden grid grid-cols-1 md:grid-cols-2 max-h-[90vh]">
-        <button id="ig-modal-close" type="button" aria-label="Close Instagram post"
+        <button id="ig-modal-close" type="button" aria-label="Close post preview"
           class="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-black/60 text-white hover:bg-black/80 flex items-center justify-center text-2xl transition">
           &times;
         </button>
@@ -86,7 +69,7 @@
                 ${INSTAGRAM_SVG}
               </div>
               <div>
-                <p id="ig-modal-user" class="font-bold text-stone-800 text-sm">Instagram</p>
+                <p id="ig-modal-user" class="font-bold text-stone-800 text-sm">Rainbow Preschool</p>
                 <p id="ig-modal-date" class="text-xs text-stone-400"></p>
               </div>
             </div>
@@ -149,84 +132,79 @@
     document.body.style.overflow = 'hidden';
   };
 
-  function renderPostsGrid(grid, posts) {
-    activePosts = posts;
-    grid.innerHTML = posts.map((post, idx) => {
-      const displayImg = safeHttpUrl(post.mediaType === 'VIDEO' && post.thumbnailUrl ? post.thumbnailUrl : post.mediaUrl);
-      const caption = (post.caption || '').trim();
-      const shortCaption = caption.length > 90 ? caption.slice(0, 90) + '...' : caption;
-      const dateStr = formatPostDate(post.timestamp);
+  function createGalleryCard(post, idx, baseClasses) {
+    const div = document.createElement('div');
+    div.className = `relative rounded-xl overflow-hidden group shadow-md cursor-pointer ${baseClasses}`;
+    div.setAttribute('data-ig-gallery-item', 'true');
+    div.onclick = () => window.openInstagramModal(idx);
 
-      let typeBadge = '';
-      if (post.mediaType === 'VIDEO') {
-        typeBadge = `<span class="absolute top-3 right-3 bg-black/65 backdrop-blur-sm text-white rounded-full p-1.5 shadow flex items-center justify-center" title="Video / Reel">
+    const mediaUrl = safeHttpUrl(post.mediaUrl);
+    const thumbUrl = safeHttpUrl(post.thumbnailUrl);
+    const altText = (post.caption || 'Rainbow Preschool moment').slice(0, 100);
+
+    let mediaHtml = '';
+    if (post.mediaType === 'VIDEO' && !thumbUrl && mediaUrl) {
+      mediaHtml = `<video src="${escapeHtml(mediaUrl)}" muted playsinline preload="metadata"
+        class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 block"></video>`;
+    } else {
+      const displayImg = thumbUrl && post.mediaType === 'VIDEO' ? thumbUrl : mediaUrl;
+      mediaHtml = `<img src="${escapeHtml(displayImg)}" alt="${escapeHtml(altText)}" loading="lazy"
+        class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 block"
+        onerror="this.src='assets/pic1.jpeg'; this.onerror=null;" />`;
+    }
+
+    const playBadge = post.mediaType === 'VIDEO'
+      ? `<span class="absolute top-3 right-3 bg-black/60 text-white rounded-full p-1.5 flex items-center justify-center pointer-events-none" title="Video">
           <span class="material-symbols-outlined text-base">play_arrow</span>
-        </span>`;
-      } else if (post.mediaType === 'CAROUSEL_ALBUM') {
-        typeBadge = `<span class="absolute top-3 right-3 bg-black/65 backdrop-blur-sm text-white rounded-full p-1.5 shadow flex items-center justify-center" title="Multiple photos">
-          <span class="material-symbols-outlined text-base">collections</span>
-        </span>`;
+        </span>`
+      : '';
+
+    div.innerHTML = `${mediaHtml}${playBadge}`;
+    return div;
+  }
+
+  function injectIntoHomeGallery(posts) {
+    const grid = document.getElementById('gallery-grid');
+    if (!grid || !posts.length) return;
+
+    // Remove any previously injected IG items if re-run
+    grid.querySelectorAll('[data-ig-gallery-item]').forEach(el => el.remove());
+
+    const existingItems = Array.from(grid.children);
+    const targetCount = existingItems.length || 8; // Preserve exact 4x2 masonry balance (8 items)
+    const igItems = posts.slice(0, targetCount).map((post, idx) => createGalleryCard(post, idx, ''));
+    const keepStatic = existingItems.slice(0, Math.max(0, targetCount - igItems.length));
+    const combined = [...igItems, ...keepStatic];
+
+    grid.innerHTML = '';
+    combined.forEach((el, index) => {
+      // Re-apply the exact home gallery masonry pattern (every 4 items = perfect 4x2 rectangle)
+      el.classList.remove('col-span-2', 'row-span-2', 'h-[400px]', 'md:h-[528px]', 'h-48', 'md:h-64');
+      if (index % 4 === 0) {
+        el.classList.add('col-span-2', 'row-span-2', 'h-[400px]', 'md:h-[528px]');
+      } else if (index % 4 === 3) {
+        el.classList.add('col-span-2', 'h-48', 'md:h-64');
+      } else {
+        el.classList.add('h-48', 'md:h-64');
       }
-
-      return `
-        <button type="button" onclick="openInstagramModal(${idx})"
-          class="group relative aspect-square rounded-2xl overflow-hidden shadow-md bg-white border-2 border-white hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left focus:outline-none focus:ring-4 focus:ring-pink-300">
-          <img src="${escapeHtml(displayImg)}" alt="${escapeHtml(caption.slice(0, 80) || 'Rainbow Preschool Instagram post')}"
-            loading="lazy"
-            class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-            onerror="this.closest('button').classList.add('bg-pink-50');" />
-          ${typeBadge}
-          <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4 text-white">
-            ${shortCaption ? `<p class="text-xs leading-snug line-clamp-3 font-medium">${escapeHtml(shortCaption)}</p>` : ''}
-            <div class="flex items-center justify-between mt-2 text-[11px] opacity-90">
-              <span>${escapeHtml(dateStr)}</span>
-              <span class="inline-flex items-center gap-1 font-semibold">View ${INSTAGRAM_SVG.replace('w-5 h-5', 'w-3.5 h-3.5')}</span>
-            </div>
-          </div>
-        </button>`;
-    }).join('');
-    grid.classList.remove('hidden');
+      grid.appendChild(el);
+    });
   }
 
-  function renderPinnedEmbeds(container, pinnedPosts) {
-    container.innerHTML = pinnedPosts.map(p => {
-      const safeUrl = safeHttpUrl(p.url);
-      if (!safeUrl) return '';
-      return `
-        <div class="flex justify-center">
-          <blockquote class="instagram-media" data-instgrm-captioned data-instgrm-permalink="${escapeHtml(safeUrl)}" data-instgrm-version="14"
-            style="background:#fff; border:0; border-radius:16px; box-shadow:0 4px 16px rgba(0,0,0,0.08); margin:0; max-width:420px; width:100%;">
-            <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="block p-6 text-center text-pink-600 font-semibold text-sm">
-              ${escapeHtml(p.caption || 'View this post on Instagram')}
-            </a>
-          </blockquote>
-        </div>`;
-    }).join('');
-    container.classList.remove('hidden');
-    loadInstagramEmbedScript();
+  function injectIntoEventsGallery(posts) {
+    const grid = document.getElementById('events-gallery-grid');
+    if (!grid || !posts.length) return;
+
+    grid.querySelectorAll('[data-ig-gallery-item]').forEach(el => el.remove());
+
+    const fragment = document.createDocumentFragment();
+    posts.forEach((post, idx) => {
+      fragment.appendChild(createGalleryCard(post, idx, 'h-48 md:h-64'));
+    });
+    grid.prepend(fragment);
   }
 
-  function renderProfileEmbed(container, username, profileUrl) {
-    if (!username) return;
-    const safeProfile = safeHttpUrl(profileUrl) || `https://www.instagram.com/${encodeURIComponent(username)}/`;
-    const embedSrc = `https://www.instagram.com/${encodeURIComponent(username)}/embed/`;
-    container.innerHTML = `
-      <div class="max-w-xl mx-auto bg-white rounded-3xl shadow-lg border-2 border-pink-100 overflow-hidden">
-        <iframe src="${escapeHtml(embedSrc)}" class="w-full" height="520" frameborder="0" scrolling="no" allowtransparency="true"
-          title="Instagram profile preview for @${escapeHtml(username)}"></iframe>
-        <div class="p-4 text-center bg-pink-50/50 border-t border-pink-100">
-          <a href="${escapeHtml(safeProfile)}" target="_blank" rel="noopener noreferrer"
-            class="inline-flex items-center gap-2 text-pink-600 font-bold text-sm hover:underline">
-            ${INSTAGRAM_SVG}
-            <span>See all posts from @${escapeHtml(username)} on Instagram</span>
-          </a>
-        </div>
-      </div>`;
-    container.classList.remove('hidden');
-  }
-
-  async function initInstagramFeed() {
-    const section = document.getElementById('instagram');
+  async function initInstagramGallery() {
     if (typeof fetchInstagramFeed !== 'function') return;
 
     try {
@@ -239,58 +217,18 @@
         updateFooterInstagramLink(safeProfile);
       }
 
-      if (!section) return;
+      const posts = Array.isArray(data.posts)
+        ? data.posts.filter(p => safeHttpUrl(p.mediaUrl) || safeHttpUrl(p.thumbnailUrl))
+        : [];
+      if (!posts.length) return;
 
-      const posts = Array.isArray(data.posts) ? data.posts : [];
-      const pinned = Array.isArray(data.pinnedPostUrls) ? data.pinnedPostUrls : [];
-      if (!posts.length && !pinned.length && !data.username) return;
-
-      const titleEl = document.getElementById('instagram-title');
-      const subtitleEl = document.getElementById('instagram-subtitle');
-      const handleEl = document.getElementById('instagram-handle');
-      const followBtn = document.getElementById('instagram-follow-btn');
-      const gridEl = document.getElementById('instagram-grid');
-      const embedsEl = document.getElementById('instagram-embeds');
-      const profileEmbedEl = document.getElementById('instagram-profile-embed');
-
-      if (titleEl && data.sectionTitle) titleEl.textContent = data.sectionTitle;
-      if (subtitleEl && data.sectionSubtitle) subtitleEl.textContent = data.sectionSubtitle;
-
-      if (handleEl) {
-        if (data.username) {
-          handleEl.textContent = `@${data.username}`;
-          handleEl.classList.remove('hidden');
-        } else {
-          handleEl.classList.add('hidden');
-        }
-      }
-
-      if (followBtn) {
-        if (safeProfile) {
-          followBtn.href = safeProfile;
-          followBtn.classList.remove('hidden');
-        } else {
-          followBtn.classList.add('hidden');
-        }
-      }
-
-      if (posts.length && gridEl) {
-        renderPostsGrid(gridEl, posts);
-      }
-
-      if (pinned.length && embedsEl) {
-        renderPinnedEmbeds(embedsEl, pinned);
-      }
-
-      if (!posts.length && !pinned.length && data.username && profileEmbedEl) {
-        renderProfileEmbed(profileEmbedEl, data.username, safeProfile);
-      }
-
-      section.classList.remove('hidden');
+      activePosts = posts;
+      injectIntoHomeGallery(posts);
+      injectIntoEventsGallery(posts);
     } catch (err) {
-      console.warn('Could not load Instagram feed:', err);
+      console.warn('Could not load Instagram posts into gallery:', err);
     }
   }
 
-  document.addEventListener('DOMContentLoaded', initInstagramFeed);
+  document.addEventListener('DOMContentLoaded', initInstagramGallery);
 })();
