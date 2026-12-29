@@ -85,6 +85,12 @@ async function fetchGallery() {
   return r.json();
 }
 
+/* ── Instagram (public) ──────────────────────── */
+async function fetchInstagramFeed() {
+  const r = await fetch(`${API_BASE}/instagram?t=${Date.now()}`);
+  return r.json();
+}
+
 /* ── Admin helpers ───────────────────────────── */
 function getAdminToken() { return localStorage.getItem('adminToken') || ''; }
 

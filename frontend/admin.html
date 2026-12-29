@@ -68,6 +68,11 @@
           class="w-full text-left p-3 rounded-lg hover:bg-red-50 focus:bg-red-50">Messages</button>
         <button onclick="showTab('gallery')"
           class="w-full text-left p-3 rounded-lg hover:bg-red-50 focus:bg-red-50">Gallery</button>
+        <button onclick="showTab('instagram')"
+          class="w-full text-left p-3 rounded-lg hover:bg-red-50 focus:bg-red-50 flex items-center gap-2">
+          <span class="material-symbols-outlined text-lg text-pink-600">photo_camera</span>
+          <span>Instagram</span>
+        </button>
         <button onclick="showTab('content')"
           class="w-full text-left p-3 rounded-lg hover:bg-red-50 focus:bg-red-50">Content</button>
       </nav>
@@ -316,6 +321,281 @@
             <tbody id="list-messages"></tbody>
           </table>
         </div>
+      </section>
+
+      <!-- Tab: Instagram -->
+      <section id="tab-instagram" class="tab-content hidden">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+          <div>
+            <h2 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 text-white">
+                <span class="material-symbols-outlined text-xl">photo_camera</span>
+              </span>
+              Instagram Integration
+            </h2>
+            <p class="text-sm text-gray-500 mt-1">Connect any Instagram account using an API key/token, Feed URL, or Profile URL.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="ig-sync-btn" type="button" onclick="syncInstagramNow()"
+              class="bg-gradient-to-r from-pink-500 to-purple-600 text-white px-4 py-2 rounded-lg font-semibold hover:opacity-90 transition flex items-center gap-1.5 text-sm shadow-sm">
+              <span class="material-symbols-outlined text-base">sync</span>
+              Sync Now
+            </button>
+            <button id="ig-disconnect-btn" type="button" onclick="disconnectInstagram()"
+              class="border border-red-300 text-red-600 px-4 py-2 rounded-lg font-semibold hover:bg-red-50 transition text-sm">
+              Disconnect
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline status feedback alert -->
+        <div id="ig-alert" class="hidden mb-5 p-4 rounded-xl text-sm font-medium border"></div>
+
+        <!-- Connection Status Card -->
+        <div class="bg-white rounded-xl shadow-sm p-5 mb-6 border border-gray-100">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 p-0.5">
+                <div class="w-full h-full rounded-full bg-white flex items-center justify-center">
+                  <span class="material-symbols-outlined text-pink-600">alternate_email</span>
+                </div>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 id="ig-status-account" class="font-bold text-gray-800 text-lg">Not connected</h3>
+                  <span id="ig-status-badge" class="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-gray-100 text-gray-600">Idle</span>
+                </div>
+                <p id="ig-status-meta" class="text-xs text-gray-500 mt-0.5">Connect an account below to display Instagram posts on the website.</p>
+              </div>
+            </div>
+            <a id="ig-status-link" href="#" target="_blank" rel="noopener noreferrer"
+              class="hidden text-sm text-pink-600 font-semibold hover:underline flex items-center gap-1">
+              Open Profile <span class="material-symbols-outlined text-sm">open_in_new</span>
+            </a>
+          </div>
+          <p id="ig-status-error" class="hidden mt-3 text-xs text-red-600 bg-red-50 border border-red-100 p-2.5 rounded-lg"></p>
+        </div>
+
+        <!-- Settings Form -->
+        <form id="form-instagram" class="bg-white rounded-xl shadow-sm p-6 mb-6 space-y-6 border border-gray-100">
+          <div class="flex items-center justify-between border-b pb-4">
+            <div>
+              <h3 class="font-bold text-gray-800">Account Connection Settings</h3>
+              <p class="text-xs text-gray-500">New posts on the connected Instagram account automatically appear on your website.</p>
+            </div>
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input id="ig-enabled" type="checkbox" class="w-5 h-5 accent-pink-600 rounded">
+              <span class="text-sm font-semibold text-gray-700">Show on Website</span>
+            </label>
+          </div>
+
+          <!-- Mode Selector -->
+          <div>
+            <label class="block text-sm font-bold text-gray-700 mb-2">Choose Connection Method</label>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label class="ig-mode-card border-2 rounded-xl p-4 cursor-pointer transition hover:border-pink-400 flex items-start gap-3">
+                <input type="radio" name="ig-mode" value="api" class="mt-1 accent-pink-600">
+                <div>
+                  <div class="font-bold text-sm text-gray-800">API Key / Access Token</div>
+                  <div class="text-xs text-gray-500 mt-0.5">Official Instagram Graph API. Auto-syncs every new post automatically.</div>
+                </div>
+              </label>
+              <label class="ig-mode-card border-2 rounded-xl p-4 cursor-pointer transition hover:border-pink-400 flex items-start gap-3">
+                <input type="radio" name="ig-mode" value="feed_url" class="mt-1 accent-pink-600">
+                <div>
+                  <div class="font-bold text-sm text-gray-800">Feed / JSON API URL</div>
+                  <div class="text-xs text-gray-500 mt-0.5">Paste a Behold.so, Zapier, or custom JSON feed URL (optional API key).</div>
+                </div>
+              </label>
+              <label class="ig-mode-card border-2 rounded-xl p-4 cursor-pointer transition hover:border-pink-400 flex items-start gap-3">
+                <input type="radio" name="ig-mode" value="profile_url" class="mt-1 accent-pink-600" checked>
+                <div>
+                  <div class="font-bold text-sm text-gray-800">Instagram Profile URL</div>
+                  <div class="text-xs text-gray-500 mt-0.5">No API key needed. Shows Follow button, profile embed &amp; pinned posts.</div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Fields: API Key / Token -->
+          <div id="ig-fields-api" class="ig-mode-fields hidden space-y-4 bg-pink-50/60 p-4 rounded-xl border border-pink-100">
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1">
+                Instagram Access Token / API Key <span class="text-red-500">*</span>
+              </label>
+              <div class="flex gap-2">
+                <input id="ig-api-token" type="password" autocomplete="new-password"
+                  placeholder="Paste your long-lived Instagram Access Token (IGAA... or EAA...)"
+                  class="flex-1 border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+                <button type="button" onclick="toggleSecretInput('ig-api-token', this)"
+                  class="px-3 border bg-white rounded-lg text-gray-500 hover:text-gray-800" title="Show/Hide token">
+                  <span class="material-symbols-outlined text-lg">visibility</span>
+                </button>
+              </div>
+              <p id="ig-token-saved-note" class="hidden text-xs text-green-700 mt-1 flex items-center gap-2">
+                <span>Saved token: <code id="ig-token-preview" class="bg-white px-1.5 py-0.5 rounded border"></code></span>
+                <button type="button" onclick="markClearSecret('apiToken')" class="text-red-600 underline">Remove</button>
+              </p>
+              <p class="text-xs text-gray-500 mt-1">Stored securely on the server. Never exposed to website visitors. Leave blank to keep the existing saved token.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Instagram Profile URL <span class="text-xs font-normal text-gray-400">(optional, auto-detected)</span></label>
+                <input id="ig-api-profile-url" type="text" placeholder="https://www.instagram.com/yourhandle/"
+                  class="w-full border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+              </div>
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Instagram User ID <span class="text-xs font-normal text-gray-400">(optional, Facebook Graph API only)</span></label>
+                <input id="ig-user-id" type="text" placeholder="e.g. 17841400000000000"
+                  class="w-full border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+              </div>
+            </div>
+          </div>
+
+          <!-- Fields: Feed / JSON API URL -->
+          <div id="ig-fields-feed_url" class="ig-mode-fields hidden space-y-4 bg-purple-50/60 p-4 rounded-xl border border-purple-100">
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1">
+                Instagram Feed / JSON API URL <span class="text-red-500">*</span>
+              </label>
+              <input id="ig-feed-url" type="url" placeholder="https://feeds.behold.so/your-feed-id"
+                class="w-full border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+              <p class="text-xs text-gray-500 mt-1">Works with Behold.so JSON feeds, Zapier/Make webhooks, or any public JSON API returning Instagram posts.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">API Key <span class="text-xs font-normal text-gray-400">(optional, sent as x-api-key &amp; Bearer)</span></label>
+                <div class="flex gap-2">
+                  <input id="ig-feed-api-key" type="password" autocomplete="new-password" placeholder="Optional API key for private feed endpoint"
+                    class="flex-1 border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+                  <button type="button" onclick="toggleSecretInput('ig-feed-api-key', this)"
+                    class="px-3 border bg-white rounded-lg text-gray-500 hover:text-gray-800" title="Show/Hide key">
+                    <span class="material-symbols-outlined text-lg">visibility</span>
+                  </button>
+                </div>
+                <p id="ig-feed-key-saved-note" class="hidden text-xs text-green-700 mt-1 flex items-center gap-2">
+                  <span>Saved key: <code id="ig-feed-key-preview" class="bg-white px-1.5 py-0.5 rounded border"></code></span>
+                  <button type="button" onclick="markClearSecret('feedApiKey')" class="text-red-600 underline">Remove</button>
+                </p>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Instagram Profile URL <span class="text-xs font-normal text-gray-400">(for Follow button)</span></label>
+                <input id="ig-feed-profile-url" type="text" placeholder="https://www.instagram.com/yourhandle/"
+                  class="w-full border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-purple-400 text-sm">
+              </div>
+            </div>
+          </div>
+
+          <!-- Fields: Profile URL Only -->
+          <div id="ig-fields-profile_url" class="ig-mode-fields space-y-3 bg-amber-50/70 p-4 rounded-xl border border-amber-200">
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1">
+                Instagram Profile URL or @username <span class="text-red-500">*</span>
+              </label>
+              <input id="ig-profile-url" type="text" placeholder="https://www.instagram.com/rainbowpreschool/ or @rainbowpreschool"
+                class="w-full border bg-white p-3 rounded-lg outline-none focus:ring-2 focus:ring-amber-400 text-sm">
+            </div>
+            <p class="text-xs text-amber-800">
+              <strong>Note:</strong> Instagram restricts automatic server-side fetching from a profile URL alone. In this mode, the website displays your Instagram profile embed &amp; Follow button, plus any post/reel URLs you pin below. To pull every new post automatically with zero manual steps, switch to <strong>API Key / Access Token</strong> or <strong>Feed / JSON API URL</strong>.
+            </p>
+          </div>
+
+          <!-- Display Options -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t">
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-1">Section Title</label>
+              <input id="ig-title" type="text" placeholder="Follow Us on Instagram"
+                class="w-full border p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Posts to Show</label>
+                <input id="ig-limit" type="number" min="1" max="24" value="8"
+                  class="w-full border p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+              </div>
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-1">Auto-Sync (mins)</label>
+                <input id="ig-interval" type="number" min="5" max="1440" value="15"
+                  class="w-full border p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+              </div>
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-sm font-semibold text-gray-700 mb-1">Section Subtitle</label>
+              <input id="ig-subtitle" type="text" placeholder="Catch daily smiles, classroom activities, and joyful celebrations!"
+                class="w-full border p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="ig-save-btn" type="submit"
+              class="bg-gradient-to-r from-red-600 via-pink-600 to-purple-600 text-white px-6 py-3 rounded-lg font-bold hover:opacity-95 transition shadow-sm">
+              Save &amp; Connect Account
+            </button>
+            <button type="button" onclick="loadInstagramSettings()" class="text-sm text-gray-500 hover:text-gray-800 px-3 py-2">
+              Refresh Status
+            </button>
+          </div>
+        </form>
+
+        <!-- Pin Specific Post / Reel URLs -->
+        <div class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100">
+          <h3 class="font-bold text-gray-800 mb-1">Pin Specific Post or Reel URLs <span class="text-xs font-normal text-gray-400">(optional embeds)</span></h3>
+          <p class="text-xs text-gray-500 mb-4">Paste any Instagram post or reel link (e.g. <code>https://www.instagram.com/p/ABC123/</code>) to display it as an official embedded card on the website.</p>
+          <form id="form-ig-pin" class="flex flex-col md:flex-row gap-3 mb-4">
+            <input id="ig-pin-url" type="url" placeholder="https://www.instagram.com/p/... or /reel/..."
+              class="flex-1 border p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm" required>
+            <input id="ig-pin-caption" type="text" placeholder="Short label (optional)"
+              class="md:w-64 border p-3 rounded-lg outline-none focus:ring-2 focus:ring-pink-400 text-sm">
+            <button type="submit" class="bg-gray-800 text-white px-5 py-3 rounded-lg font-semibold text-sm hover:bg-gray-900 whitespace-nowrap">
+              Add Post URL
+            </button>
+          </form>
+          <div id="ig-pinned-list" class="space-y-2 text-sm text-gray-600">
+            <p class="text-xs text-gray-400">No pinned post URLs added yet.</p>
+          </div>
+        </div>
+
+        <!-- Synced Posts Preview -->
+        <div class="bg-white rounded-xl shadow-sm p-6 mb-6 border border-gray-100">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-gray-800">Synced Posts Preview</h3>
+            <span id="ig-posts-count" class="text-xs text-gray-500">0 posts cached</span>
+          </div>
+          <div id="ig-posts-preview" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <p class="col-span-full text-center text-sm text-gray-400 py-6">No synced posts yet. Connect an API key/token or Feed URL and click "Sync Now".</p>
+          </div>
+        </div>
+
+        <!-- Setup Guide -->
+        <details class="bg-white rounded-xl shadow-sm p-5 border border-gray-100">
+          <summary class="font-bold text-gray-800 cursor-pointer select-none flex items-center gap-2">
+            <span class="material-symbols-outlined text-blue-600">help</span>
+            How to Get Your Instagram API Key / Access Token or Feed URL
+          </summary>
+          <div class="mt-4 space-y-4 text-sm text-gray-600 leading-relaxed">
+            <div>
+              <h4 class="font-bold text-gray-800">Option A — Official Instagram API Key / Access Token (Recommended for automatic sync)</h4>
+              <ol class="list-decimal list-inside space-y-1 mt-1">
+                <li>Convert the school's Instagram account to a <strong>Professional (Business or Creator)</strong> account.</li>
+                <li>Go to <a href="https://developers.facebook.com/" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Meta for Developers</a> and create an App with <strong>Instagram API with Instagram Login</strong>.</li>
+                <li>Add your Instagram account under <em>Instagram → API setup</em> and click <strong>Generate Token</strong> (long-lived token starts with <code>IGAA...</code>).</li>
+                <li>Paste that token into <strong>API Key / Access Token</strong> above and click <strong>Save &amp; Connect Account</strong>.</li>
+              </ol>
+            </div>
+            <div>
+              <h4 class="font-bold text-gray-800">Option B — Feed / JSON API URL (Easiest automatic sync, no Meta App needed)</h4>
+              <ol class="list-decimal list-inside space-y-1 mt-1">
+                <li>Create a free account on a feed bridge like <a href="https://behold.so/" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Behold.so</a> and connect any Instagram account.</li>
+                <li>Copy the generated JSON Feed URL (e.g. <code>https://feeds.behold.so/xxxxxxxx</code>).</li>
+                <li>Select <strong>Feed / JSON API URL</strong>, paste the URL above, and click <strong>Save &amp; Connect Account</strong>.</li>
+              </ol>
+            </div>
+            <div>
+              <h4 class="font-bold text-gray-800">Option C — Instagram Profile URL Only</h4>
+              <p class="mt-1">Paste any public Instagram profile URL (e.g. <code>https://www.instagram.com/rainbowpreschool/</code>) to show the Follow button, profile embed, and any post/reel URLs you pin manually.</p>
+            </div>
+          </div>
+        </details>
       </section>
 
       <!-- Tab: Content -->

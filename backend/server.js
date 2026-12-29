@@ -41,6 +41,7 @@ app.use('/api/announcement', require('./routes/announcement'));
 app.use('/api/content',      require('./routes/content'));
 app.use('/api/contact',      require('./routes/contact'));
 app.use('/api/gallery',      require('./routes/gallery'));
+app.use('/api/instagram',    require('./routes/instagram'));
 app.use('/api/upload',       require('./routes/upload'));
 
 // ─── Admin Panel Route ────────────────────────────────────────

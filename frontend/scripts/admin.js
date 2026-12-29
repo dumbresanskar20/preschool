@@ -119,6 +119,53 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.textContent = 'Add to Gallery';
     }
   });
+
+  // Instagram Mode radio switcher
+  document.querySelectorAll('input[name="ig-mode"]').forEach(radio => {
+    radio.addEventListener('change', () => setInstagramMode(radio.value));
+  });
+
+  // Instagram Settings Form
+  const igForm = document.getElementById('form-instagram');
+  if (igForm) {
+    igForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await saveInstagramSettings();
+    });
+  }
+
+  // Instagram Pin Post URL Form
+  const igPinForm = document.getElementById('form-ig-pin');
+  if (igPinForm) {
+    igPinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const urlInput = document.getElementById('ig-pin-url');
+      const captionInput = document.getElementById('ig-pin-caption');
+      const btn = igPinForm.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const res = await adminFetch('/instagram/posts/pin', {
+          method: 'POST',
+          body: JSON.stringify({
+            url: urlInput.value.trim(),
+            caption: captionInput.value.trim()
+          })
+        });
+        if (res.success) {
+          urlInput.value = '';
+          captionInput.value = '';
+          showIgAlert(res.message || 'Post pinned!', 'success');
+          if (res.data?.settings) renderPinnedPostsList(res.data.settings.pinnedPostUrls || []);
+        } else {
+          showIgAlert(res.message || 'Could not add post URL.', 'error');
+        }
+      } catch (err) {
+        showIgAlert(err.message || 'Network error.', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 });
 
 function showDashboard() {
@@ -143,6 +190,7 @@ window.showTab = function(tabId) {
   if (tabId === 'announcements') loadAnnouncementsList();
   if (tabId === 'messages') loadMessagesList();
   if (tabId === 'gallery') loadGalleryList();
+  if (tabId === 'instagram') loadInstagramSettings();
   if (tabId === 'content') loadContentData();
 };
 
@@ -386,4 +434,335 @@ window.editAnnouncement = function(id, title, description) {
   document.getElementById('ann-desc').value = description;
   document.getElementById('ann-form-container').classList.remove('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+// ── Instagram Integration Management ──────────────────────────
+const igClearFlags = { apiToken: false, feedApiKey: false };
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHttpUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  try {
+    const u = new URL(url.trim());
+    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function showIgAlert(message, type = 'info') {
+  const el = document.getElementById('ig-alert');
+  if (!el) return;
+  const styles = {
+    success: 'bg-green-50 text-green-800 border-green-200',
+    error:   'bg-red-50 text-red-700 border-red-200',
+    info:    'bg-blue-50 text-blue-800 border-blue-200'
+  };
+  el.className = `mb-5 p-4 rounded-xl text-sm font-medium border ${styles[type] || styles.info}`;
+  el.textContent = message;
+  el.classList.remove('hidden');
+}
+
+function setInstagramMode(mode) {
+  document.querySelectorAll('.ig-mode-fields').forEach(el => el.classList.add('hidden'));
+  const target = document.getElementById('ig-fields-' + mode);
+  if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('input[name="ig-mode"]').forEach(radio => {
+    const card = radio.closest('.ig-mode-card');
+    if (radio.value === mode) {
+      radio.checked = true;
+      card?.classList.add('border-pink-500', 'bg-pink-50/40');
+      card?.classList.remove('border-gray-200');
+    } else {
+      card?.classList.remove('border-pink-500', 'bg-pink-50/40');
+      card?.classList.add('border-gray-200');
+    }
+  });
+}
+
+window.toggleSecretInput = function(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const icon = btn.querySelector('.material-symbols-outlined');
+  if (inp.type === 'password') {
+    inp.type = 'text';
+    if (icon) icon.textContent = 'visibility_off';
+  } else {
+    inp.type = 'password';
+    if (icon) icon.textContent = 'visibility';
+  }
+};
+
+window.markClearSecret = function(field) {
+  if (field === 'apiToken') {
+    igClearFlags.apiToken = true;
+    document.getElementById('ig-token-saved-note')?.classList.add('hidden');
+    document.getElementById('ig-api-token').value = '';
+    showIgAlert('Saved access token marked for removal. Click "Save & Connect Account" to apply.', 'info');
+  } else if (field === 'feedApiKey') {
+    igClearFlags.feedApiKey = true;
+    document.getElementById('ig-feed-key-saved-note')?.classList.add('hidden');
+    document.getElementById('ig-feed-api-key').value = '';
+    showIgAlert('Saved Feed API key marked for removal. Click "Save & Connect Account" to apply.', 'info');
+  }
+};
+
+function renderInstagramState(settings, posts = []) {
+  if (!settings) return;
+  igClearFlags.apiToken = false;
+  igClearFlags.feedApiKey = false;
+
+  // Status card
+  const accEl = document.getElementById('ig-status-account');
+  const badgeEl = document.getElementById('ig-status-badge');
+  const metaEl = document.getElementById('ig-status-meta');
+  const linkEl = document.getElementById('ig-status-link');
+  const errEl = document.getElementById('ig-status-error');
+
+  accEl.textContent = settings.username ? `@${settings.username}` : (settings.profileUrl ? 'Profile Connected' : 'Not connected');
+
+  const modeLabels = {
+    api: 'API Token',
+    feed_url: 'Feed URL',
+    profile_url: 'Profile URL'
+  };
+
+  if (!settings.enabled) {
+    badgeEl.textContent = 'Hidden / Disabled';
+    badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-gray-100 text-gray-600';
+  } else if (settings.syncStatus === 'ok') {
+    badgeEl.textContent = `Connected (${modeLabels[settings.connectionType] || settings.connectionType})`;
+    badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-green-100 text-green-700';
+  } else if (settings.syncStatus === 'error') {
+    badgeEl.textContent = 'Sync Error';
+    badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-red-100 text-red-700';
+  } else {
+    badgeEl.textContent = 'Pending Sync';
+    badgeEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700';
+  }
+
+  const lastSyncStr = settings.lastSyncedAt
+    ? new Date(settings.lastSyncedAt).toLocaleString('en-IN')
+    : 'Never synced';
+  metaEl.textContent = `Mode: ${modeLabels[settings.connectionType] || settings.connectionType} • Last synced: ${lastSyncStr} • Cached posts: ${posts.length}`;
+
+  const safeProfile = safeHttpUrl(settings.profileUrl);
+  if (safeProfile) {
+    linkEl.href = safeProfile;
+    linkEl.classList.remove('hidden');
+  } else {
+    linkEl.classList.add('hidden');
+  }
+
+  if (settings.lastError) {
+    errEl.textContent = `Last error: ${settings.lastError}`;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.classList.add('hidden');
+  }
+
+  // Form fields
+  document.getElementById('ig-enabled').checked = Boolean(settings.enabled);
+  setInstagramMode(settings.connectionType || 'profile_url');
+
+  document.getElementById('ig-api-token').value = '';
+  document.getElementById('ig-feed-api-key').value = '';
+  document.getElementById('ig-user-id').value = settings.igUserId || '';
+  document.getElementById('ig-feed-url').value = settings.feedUrl || '';
+  document.getElementById('ig-profile-url').value = settings.profileUrl || '';
+  document.getElementById('ig-api-profile-url').value = settings.profileUrl || '';
+  document.getElementById('ig-feed-profile-url').value = settings.profileUrl || '';
+  document.getElementById('ig-title').value = settings.sectionTitle || 'Follow Us on Instagram';
+  document.getElementById('ig-subtitle').value = settings.sectionSubtitle || '';
+  document.getElementById('ig-limit').value = settings.displayLimit || 8;
+  document.getElementById('ig-interval').value = settings.syncIntervalMinutes || 15;
+
+  const tokenNote = document.getElementById('ig-token-saved-note');
+  if (settings.hasApiToken) {
+    document.getElementById('ig-token-preview').textContent = settings.apiTokenPreview;
+    tokenNote.classList.remove('hidden');
+  } else {
+    tokenNote.classList.add('hidden');
+  }
+
+  const feedKeyNote = document.getElementById('ig-feed-key-saved-note');
+  if (settings.hasFeedApiKey) {
+    document.getElementById('ig-feed-key-preview').textContent = settings.feedApiKeyPreview;
+    feedKeyNote.classList.remove('hidden');
+  } else {
+    feedKeyNote.classList.add('hidden');
+  }
+
+  renderPinnedPostsList(settings.pinnedPostUrls || []);
+  renderIgPostsPreview(posts);
+}
+
+function renderPinnedPostsList(pins) {
+  const listEl = document.getElementById('ig-pinned-list');
+  if (!listEl) return;
+  if (!pins.length) {
+    listEl.innerHTML = '<p class="text-xs text-gray-400">No pinned post URLs added yet.</p>';
+    return;
+  }
+  listEl.innerHTML = pins.map(p => {
+    const href = safeHttpUrl(p.url);
+    return `
+      <div class="flex items-center justify-between gap-3 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+        <div class="min-w-0 flex-1">
+          <a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="text-pink-600 hover:underline font-medium text-xs truncate block">${escapeHtml(p.url)}</a>
+          ${p.caption ? `<p class="text-xs text-gray-500 truncate">${escapeHtml(p.caption)}</p>` : ''}
+        </div>
+        <button type="button" onclick="removePinnedIgPost('${escapeHtml(p._id)}')" class="text-red-500 hover:text-red-700 text-xs font-bold shrink-0">Remove</button>
+      </div>`;
+  }).join('');
+}
+
+function renderIgPostsPreview(posts) {
+  const grid = document.getElementById('ig-posts-preview');
+  const countEl = document.getElementById('ig-posts-count');
+  if (!grid) return;
+  if (countEl) countEl.textContent = `${posts.length} post${posts.length === 1 ? '' : 's'} cached`;
+
+  if (!posts.length) {
+    grid.innerHTML = '<p class="col-span-full text-center text-sm text-gray-400 py-6">No synced posts yet. Connect an API key/token or Feed URL and click "Sync Now".</p>';
+    return;
+  }
+
+  grid.innerHTML = posts.map(post => {
+    const imgSrc = safeHttpUrl(post.mediaType === 'VIDEO' && post.thumbnailUrl ? post.thumbnailUrl : post.mediaUrl);
+    const link = safeHttpUrl(post.permalink);
+    const badge = post.mediaType === 'VIDEO'
+      ? '<span class="absolute top-2 right-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">VIDEO</span>'
+      : post.mediaType === 'CAROUSEL_ALBUM'
+        ? '<span class="absolute top-2 right-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">ALBUM</span>'
+        : '';
+    return `
+      <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer"
+        class="group relative block rounded-xl overflow-hidden border border-gray-200 bg-gray-100 aspect-square hover:shadow-md transition">
+        <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml((post.caption || 'Instagram post').slice(0, 80))}"
+          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy">
+        ${badge}
+        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2.5 text-white">
+          <p class="text-[11px] line-clamp-2">${escapeHtml(post.caption || 'View on Instagram')}</p>
+          <p class="text-[10px] opacity-75 mt-0.5">${new Date(post.timestamp).toLocaleDateString('en-IN')}</p>
+        </div>
+      </a>`;
+  }).join('');
+}
+
+async function loadInstagramSettings() {
+  try {
+    const res = await adminFetch('/instagram/settings');
+    if (res.success && res.data) {
+      renderInstagramState(res.data.settings, res.data.posts || []);
+    } else {
+      showIgAlert(res.message || 'Failed to load Instagram settings.', 'error');
+    }
+  } catch (err) {
+    showIgAlert('Could not load Instagram settings: ' + err.message, 'error');
+  }
+}
+
+async function saveInstagramSettings() {
+  const btn = document.getElementById('ig-save-btn');
+  const selectedMode = document.querySelector('input[name="ig-mode"]:checked')?.value || 'profile_url';
+
+  let profileUrl = '';
+  if (selectedMode === 'api') profileUrl = document.getElementById('ig-api-profile-url').value.trim();
+  else if (selectedMode === 'feed_url') profileUrl = document.getElementById('ig-feed-profile-url').value.trim();
+  else profileUrl = document.getElementById('ig-profile-url').value.trim();
+
+  const payload = {
+    enabled: document.getElementById('ig-enabled').checked,
+    connectionType: selectedMode,
+    profileUrl,
+    apiToken: document.getElementById('ig-api-token').value.trim(),
+    clearApiToken: igClearFlags.apiToken,
+    igUserId: document.getElementById('ig-user-id').value.trim(),
+    feedUrl: document.getElementById('ig-feed-url').value.trim(),
+    feedApiKey: document.getElementById('ig-feed-api-key').value.trim(),
+    clearFeedApiKey: igClearFlags.feedApiKey,
+    sectionTitle: document.getElementById('ig-title').value.trim() || 'Follow Us on Instagram',
+    sectionSubtitle: document.getElementById('ig-subtitle').value.trim(),
+    displayLimit: Number(document.getElementById('ig-limit').value) || 8,
+    syncIntervalMinutes: Number(document.getElementById('ig-interval').value) || 15,
+    syncNow: true
+  };
+
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = 'Saving & Connecting...';
+  try {
+    const res = await adminFetch('/instagram/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    if (res.data?.settings) {
+      renderInstagramState(res.data.settings, res.data.posts || []);
+    }
+    showIgAlert(res.message || (res.success ? 'Instagram connected!' : 'Failed to connect.'), res.success ? 'success' : 'error');
+  } catch (err) {
+    showIgAlert('Error saving Instagram settings: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+window.syncInstagramNow = async function() {
+  const btn = document.getElementById('ig-sync-btn');
+  if (!btn) return;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="material-symbols-outlined text-base animate-spin">sync</span> Syncing...';
+  try {
+    const res = await adminFetch('/instagram/sync', { method: 'POST' });
+    if (res.data?.settings) {
+      renderInstagramState(res.data.settings, res.data.posts || []);
+    }
+    showIgAlert(res.message || (res.success ? 'Sync complete!' : 'Sync failed.'), res.success ? 'success' : 'error');
+  } catch (err) {
+    showIgAlert('Sync error: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span class="material-symbols-outlined text-base">sync</span> Sync Now';
+  }
+};
+
+window.removePinnedIgPost = async function(pinId) {
+  if (!confirm('Remove this pinned Instagram post?')) return;
+  try {
+    const res = await adminFetch(`/instagram/posts/pin/${encodeURIComponent(pinId)}`, { method: 'DELETE' });
+    if (res.success && res.data?.settings) {
+      renderPinnedPostsList(res.data.settings.pinnedPostUrls || []);
+      showIgAlert('Pinned post removed.', 'success');
+    } else {
+      showIgAlert(res.message || 'Could not remove pinned post.', 'error');
+    }
+  } catch (err) {
+    showIgAlert('Error: ' + err.message, 'error');
+  }
+};
+
+window.disconnectInstagram = async function() {
+  if (!confirm('Disconnect the current Instagram account and clear all saved tokens & cached posts?')) return;
+  try {
+    const res = await adminFetch('/instagram/disconnect', { method: 'POST' });
+    if (res.success && res.data?.settings) {
+      renderInstagramState(res.data.settings, []);
+      showIgAlert(res.message || 'Instagram account disconnected.', 'info');
+    } else {
+      showIgAlert(res.message || 'Could not disconnect account.', 'error');
+    }
+  } catch (err) {
+    showIgAlert('Error: ' + err.message, 'error');
+  }
 };
