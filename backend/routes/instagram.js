@@ -3,8 +3,9 @@ const router    = express.Router();
 const ctrl      = require('../controllers/instagramController');
 const adminAuth = require('../middleware/adminAuth');
 
-// Public endpoint (never exposes secrets)
-router.get('/', ctrl.getPublicFeed);
+// Public endpoints (never expose secrets)
+router.get('/',      ctrl.getPublicFeed);
+router.get('/image', ctrl.proxyImage);
 
 // Admin endpoints
 router.get('/settings',          adminAuth, ctrl.getSettings);

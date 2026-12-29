@@ -384,22 +384,33 @@ function extractFeedItems(payload) {
 }
 
 function extractMediaUrlFromGenericItem(item) {
-  const candidates = [
-    item.mediaUrl,
-    item.media_url,
-    item.sizes?.large?.mediaUrl,
-    item.sizes?.medium?.mediaUrl,
-    item.sizes?.small?.mediaUrl,
-    item.imageUrl,
-    item.image_url,
-    item.image,
-    item.thumbnailUrl,
-    item.thumbnail_url,
-    item.thumbnail,
-    item.enclosure?.link,
-    item.children?.[0]?.mediaUrl,
-    item.children?.[0]?.media_url
-  ];
+  const isVideo = normalizeMediaType(item.mediaType || item.media_type || item.type) === 'VIDEO';
+  // For images/carousels, prefer Behold's stable cached sizes CDN over expiring cdninstagram.com URLs
+  const candidates = isVideo
+    ? [
+        item.mediaUrl,
+        item.media_url,
+        item.videoUrl,
+        item.video_url
+      ]
+    : [
+        item.sizes?.large?.mediaUrl,
+        item.sizes?.full?.mediaUrl,
+        item.sizes?.medium?.mediaUrl,
+        item.mediaUrl,
+        item.media_url,
+        item.imageUrl,
+        item.image_url,
+        item.image,
+        item.sizes?.small?.mediaUrl,
+        item.thumbnailUrl,
+        item.thumbnail_url,
+        item.thumbnail,
+        item.enclosure?.link,
+        item.children?.[0]?.sizes?.large?.mediaUrl,
+        item.children?.[0]?.mediaUrl,
+        item.children?.[0]?.media_url
+      ];
   for (const c of candidates) {
     if (typeof c === 'string' && isSafeHttpUrl(c)) return c.trim();
   }
@@ -408,12 +419,17 @@ function extractMediaUrlFromGenericItem(item) {
 
 function extractThumbnailUrlFromGenericItem(item) {
   const candidates = [
+    item.sizes?.large?.mediaUrl,
+    item.sizes?.medium?.mediaUrl,
+    item.sizes?.full?.mediaUrl,
     item.thumbnailUrl,
     item.thumbnail_url,
-    item.sizes?.medium?.mediaUrl,
     item.sizes?.small?.mediaUrl,
     item.thumbnail,
-    item.poster
+    item.poster,
+    item.children?.[0]?.sizes?.large?.mediaUrl,
+    item.children?.[0]?.thumbnailUrl,
+    item.children?.[0]?.thumbnail_url
   ];
   for (const c of candidates) {
     if (typeof c === 'string' && isSafeHttpUrl(c)) return c.trim();
@@ -606,6 +622,53 @@ function triggerBackgroundSync(config) {
   return syncInFlight;
 }
 
+async function fetchMediaBufferSafe(url, redirectCount = 0) {
+  if (redirectCount > 3) {
+    throw new Error('Too many redirects while fetching media.');
+  }
+  const safeUrl = await assertSafePublicUrl(url);
+  const response = await fetch(safeUrl, {
+    redirect: 'manual',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (compatible; RainbowPreschoolSite/1.0)',
+      'Accept': 'image/*,video/*;q=0.8,*/*;q=0.1'
+    },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+  });
+
+  if (response.status >= 300 && response.status < 400) {
+    const location = response.headers.get('location');
+    if (!location) throw new Error('Redirect without Location header.');
+    const nextUrl = new URL(location, safeUrl).toString();
+    return fetchMediaBufferSafe(nextUrl, redirectCount + 1);
+  }
+
+  if (!response.ok) {
+    throw new Error(`Upstream media returned HTTP ${response.status}.`);
+  }
+
+  const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!contentType.startsWith('image/') && !contentType.startsWith('video/')) {
+    throw new Error('Upstream response is not an image or video.');
+  }
+
+  const maxBytes = contentType.startsWith('video/') ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+  const contentLength = Number(response.headers.get('content-length') || 0);
+  if (contentLength > maxBytes) {
+    throw new Error('Media file is too large to proxy.');
+  }
+
+  const arrayBuf = await response.arrayBuffer();
+  if (arrayBuf.byteLength > maxBytes) {
+    throw new Error('Media file is too large to proxy.');
+  }
+
+  return {
+    contentType,
+    buffer: Buffer.from(arrayBuf)
+  };
+}
+
 module.exports = {
   maskSecret,
   isSafeHttpUrl,
@@ -614,6 +677,7 @@ module.exports = {
   parseInstagramPostUrl,
   fetchFromInstagramGraphApi,
   fetchFromFeedUrl,
+  fetchMediaBufferSafe,
   syncInstagramPosts,
   isCacheStale,
   triggerBackgroundSync,

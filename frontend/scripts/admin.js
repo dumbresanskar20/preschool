@@ -638,24 +638,28 @@ function renderIgPostsPreview(posts) {
   }
 
   grid.innerHTML = posts.map(post => {
-    const imgSrc = safeHttpUrl(post.mediaType === 'VIDEO' && post.thumbnailUrl ? post.thumbnailUrl : post.mediaUrl);
-    const link = safeHttpUrl(post.permalink);
-    const badge = post.mediaType === 'VIDEO'
+    const isVideo = post.mediaType === 'VIDEO';
+    const directSrc = safeHttpUrl(isVideo && post.thumbnailUrl ? post.thumbnailUrl : post.mediaUrl);
+    const proxyParams = new URLSearchParams({ id: String(post.igId || '') });
+    if (isVideo) proxyParams.set('kind', 'thumb');
+    const proxySrc = post.igId ? `${API_BASE}/instagram/image?${proxyParams.toString()}` : directSrc;
+    const badge = isVideo
       ? '<span class="absolute top-2 right-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">VIDEO</span>'
       : post.mediaType === 'CAROUSEL_ALBUM'
         ? '<span class="absolute top-2 right-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">ALBUM</span>'
         : '';
     return `
-      <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer"
-        class="group relative block rounded-xl overflow-hidden border border-gray-200 bg-gray-100 aspect-square hover:shadow-md transition">
-        <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml((post.caption || 'Instagram post').slice(0, 80))}"
+      <div class="group relative block rounded-xl overflow-hidden border border-gray-200 bg-gray-100 aspect-square hover:shadow-md transition">
+        <img src="${escapeHtml(proxySrc)}" data-fallback="${escapeHtml(directSrc)}" alt="Instagram post"
+          referrerpolicy="no-referrer"
+          onerror="if(!this.dataset.retried && this.dataset.fallback){this.dataset.retried='1';this.src=this.dataset.fallback;}else{this.classList.add('hidden');this.nextElementSibling?.classList.remove('hidden');}"
           class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy">
-        ${badge}
-        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2.5 text-white">
-          <p class="text-[11px] line-clamp-2">${escapeHtml(post.caption || 'View on Instagram')}</p>
-          <p class="text-[10px] opacity-75 mt-0.5">${new Date(post.timestamp).toLocaleDateString('en-IN')}</p>
+        <div class="hidden w-full h-full flex flex-col items-center justify-center text-gray-400 text-xs p-3 text-center">
+          <span class="material-symbols-outlined text-3xl mb-1">broken_image</span>
+          <span>Image unavailable — click Sync Now</span>
         </div>
-      </a>`;
+        ${badge}
+      </div>`;
   }).join('');
 }
 

@@ -5,6 +5,7 @@ const {
   assertSafePublicUrl,
   parseInstagramProfile,
   parseInstagramPostUrl,
+  fetchMediaBufferSafe,
   syncInstagramPosts,
   isCacheStale,
   triggerBackgroundSync
@@ -121,6 +122,45 @@ exports.getPublicFeed = async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Could not load Instagram feed.', error: err.message });
+  }
+};
+
+// GET /api/instagram/image?id=<igId>&kind=thumb|video  — SSRF-safe media proxy (prevents Instagram CDN hotlink/CORP blank boxes)
+exports.proxyImage = async (req, res) => {
+  try {
+    const igId = String(req.query.id || '').trim();
+    if (!igId) {
+      return res.status(400).json({ success: false, message: 'Missing post id.' });
+    }
+
+    const post = await InstagramPost.findOne({ igId }).lean();
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found.' });
+    }
+
+    const kind = String(req.query.kind || '').toLowerCase();
+    let targetUrl = '';
+    if (kind === 'thumb' || (post.mediaType === 'VIDEO' && kind !== 'video')) {
+      targetUrl = post.thumbnailUrl || post.mediaUrl;
+    } else {
+      targetUrl = post.mediaUrl || post.thumbnailUrl;
+    }
+
+    if (!targetUrl) {
+      return res.status(404).json({ success: false, message: 'Media URL not available.' });
+    }
+
+    const { contentType, buffer } = await fetchMediaBufferSafe(targetUrl);
+    res.set({
+      'Content-Type': contentType,
+      'Content-Length': buffer.length,
+      'Cache-Control': 'public, max-age=3600',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.send(buffer);
+  } catch (err) {
+    return res.status(502).json({ success: false, message: 'Could not load Instagram media.' });
   }
 };
 
