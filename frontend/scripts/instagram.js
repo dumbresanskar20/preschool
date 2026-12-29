@@ -141,9 +141,8 @@
       const proxyImg = buildProxyUrl(post.igId, isVideo ? 'thumb' : '') || directImg;
       const img = document.createElement('img');
       img.alt = altText;
-      img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
-      img.className = 'w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 block';
+      img.className = 'w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 block loaded';
 
       let step = 0;
       img.addEventListener('error', () => {
